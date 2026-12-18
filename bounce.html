@@ -1,0 +1,9 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>왕복</title></head>
+<body style="font-family:-apple-system,sans-serif;padding:24px;font-size:20px">
+<p>다른 주소에 도착했습니다. 1초 뒤 앱으로 돌아갑니다.</p>
+<p><a href="#" id="b">안 돌아가면 여기를 누르세요</a></p>
+<script>
+var u='./index.html?back=1&t='+Date.now();
+document.getElementById('b').href=u;
+setTimeout(function(){location.replace(u)},1000);
+</script></body></html>

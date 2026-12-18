@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="시험">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>아이폰 웹앱 시험</title>
+<style>
+body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:16px;padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:calc(40px + env(safe-area-inset-bottom));background:#fff;color:#111;font-size:18px;line-height:1.5}
+*{box-sizing:border-box}
+h1{font-size:24px;margin:0 0 8px}
+section{border:1px solid #ccc;border-radius:10px;padding:14px;margin:16px 0}
+h2{font-size:20px;margin:0 0 8px}
+button{display:block;width:100%;font-size:20px;padding:16px;border:1px solid #111;border-radius:10px;background:#f3f3f3;margin:8px 0}
+.res{font-size:22px;font-weight:bold;margin-top:8px;white-space:pre-wrap;word-break:break-all}
+.ok{color:#0a7a2a}.no{color:#c00}.wait{color:#666}
+.small{font-size:15px;color:#555;font-weight:normal}
+pre{white-space:pre-wrap;font-size:15px;background:#f7f7f7;padding:8px;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>아이폰 웹앱 시험</h1>
+<pre id="env">환경 확인 중…</pre>
+
+<section><h2>1. 마이크 녹음 5초 → 재생</h2>
+<button id="b1">녹음 시작 (5초)</button><audio id="a1" controls style="width:100%"></audio><div class="res wait" id="r1">아직 안 함</div></section>
+
+<section><h2>2. 말 인식 (한국어)</h2>
+<button id="b2">말하기 시작</button><div class="res wait" id="r2">아직 안 함</div></section>
+
+<section><h2>3. 사진 줄이기</h2>
+<div class="small">목표: 장당 약 150KB, 긴 변 1280px</div>
+<label>품질 <b id="qv">0.7</b> <input type="range" id="q" min="0.5" max="0.8" step="0.05" value="0.7" style="width:70%"></label>
+<input type="file" id="f" accept="image/*" style="font-size:18px;margin:8px 0">
+<div class="res wait" id="r3">아직 안 함</div><img id="pv" style="max-width:100%"></section>
+
+<section><h2>4. 알림 권한</h2>
+<button id="b4">알림 허용 요청</button><div class="res wait" id="r4">아직 안 함</div></section>
+
+<section><h2>5. 로그인 왕복 자리</h2>
+<div class="small">다른 주소로 갔다가 이 앱으로 돌아오는지만 잽니다. 진짜 구글 로그인 시험은 다음 단계입니다.</div>
+<button id="b5">왕복 시작</button><div class="res wait" id="r5">아직 안 함</div></section>
+
+<button id="copy">결과 복사</button>
+<div class="small" id="cm"></div>
+
+<script>
+var R={};
+var $=function(i){return document.getElementById(i)};
+function show(n,ok,msg){R[n]=(ok?'됨':'안 됨')+' - '+msg;var e=$('r'+n);e.className='res '+(ok?'ok':'no');e.textContent=R[n];}
+function err(e){return (e&&e.name?e.name+': ':'')+(e&&e.message?e.message:String(e));}
+var standalone=(navigator.standalone===true)||matchMedia('(display-mode: standalone)').matches;
+var ios=(navigator.userAgent.match(/OS (\d+[_\d]*) like Mac OS X/)||[])[1];
+var envText='실행 방식: '+(standalone?'독립 실행(홈 화면 앱)':'사파리 탭(또는 일반 브라우저)')+'\niOS 버전: '+(ios?ios.replace(/_/g,'.'):'iOS 아님/알 수 없음')+'\n화면: '+screen.width+'x'+screen.height+' (창 '+innerWidth+'x'+innerHeight+')\nUA: '+navigator.userAgent;
+$('env').textContent=envText;
+
+// 1 mic
+$('b1').onclick=async function(){
+ try{
+  var s=await navigator.mediaDevices.getUserMedia({audio:true});
+  var types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/aac'];
+  var sup=typeof MediaRecorder==='undefined'?[]:types.filter(function(t){return MediaRecorder.isTypeSupported(t)});
+  var mt=sup[0];var mr=new MediaRecorder(s,mt?{mimeType:mt}:{});var ch=[];
+  mr.ondataavailable=function(e){if(e.data.size)ch.push(e.data)};
+  mr.onstop=function(){s.getTracks().forEach(function(t){t.stop()});
+   var b=new Blob(ch,{type:mr.mimeType});var a=$('a1');a.src=URL.createObjectURL(b);a.play().catch(function(){});
+   show(1,b.size>0,'녹음 '+Math.round(b.size/1024)+'KB, 형식 '+mr.mimeType+' (지원 목록: '+(sup.join(', ')||'없음')+') 재생 버튼으로 들어 보세요');};
+  mr.start();$('r1').className='res wait';$('r1').textContent='녹음 중… 5초';
+  setTimeout(function(){mr.stop()},5000);
+ }catch(e){show(1,false,err(e))}
+};
+
+// 2 speech
+$('b2').onclick=function(){
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){show(2,false,'SpeechRecognition 없음');return}
+ try{
+  var r=new SR();r.lang='ko-KR';r.interimResults=false;var got=false;
+  r.onresult=function(e){got=true;show(2,true,'「'+e.results[0][0].transcript+'」');};
+  r.onerror=function(e){show(2,false,'오류 '+e.error+(e.message?' '+e.message:''))};
+  r.onend=function(){if(!got&&!/^안 됨/.test(R[2]||''))show(2,false,'알아들은 글자 없음')};
+  r.start();$('r2').className='res wait';$('r2').textContent='듣는 중… 말씀하세요';
+ }catch(e){show(2,false,err(e))}
+};
+
+// 3 photo
+var lastImg=null;
+$('q').oninput=function(){$('qv').textContent=$('q').value;if(lastImg)shrink()};
+$('f').onchange=function(){var f=this.files[0];if(!f)return;
+ var img=new Image();var u=URL.createObjectURL(f);
+ img.onload=function(){lastImg={img:img,size:f.size,type:f.type,w:img.naturalWidth,h:img.naturalHeight};shrink()};
+ img.onerror=function(){show(3,false,'이미지를 열 수 없음 (형식 '+f.type+')')};
+ img.src=u;};
+function shrink(){try{
+ var o=lastImg,sc=Math.min(1,1280/Math.max(o.w,o.h)),w=Math.round(o.w*sc),h=Math.round(o.h*sc);
+ var c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(o.img,0,0,w,h);
+ c.toBlob(function(b){if(!b){show(3,false,'canvas 변환 실패');return}
+  $('pv').src=URL.createObjectURL(b);
+  var kb=Math.round(b.size/1024);
+  show(3,true,'원본 '+Math.round(o.size/1024)+'KB ('+o.w+'x'+o.h+', '+(o.type||'형식 모름')+') → 줄인 것 '+kb+'KB ('+w+'x'+h+', 품질 '+$('q').value+') '+(kb<=170?'목표 근처':'목표(150KB)보다 큼'));
+ },'image/jpeg',parseFloat($('q').value));
+}catch(e){show(3,false,err(e))}}
+
+// 4 notification
+$('b4').onclick=async function(){
+ try{
+  if(!('Notification' in window)){show(4,false,'Notification 없음 (iOS는 홈 화면에 추가한 뒤에만 생김)');return}
+  var p=await Notification.requestPermission();
+  var msg='권한 상태: '+p;
+  if(p==='granted'){
+   try{var reg=await navigator.serviceWorker.ready;await reg.showNotification('시험 알림',{body:'알림이 보이면 됨'});msg+=' / 로컬 알림 표시함';}
+   catch(e){msg+=' / 로컬 알림 표시 오류 '+err(e)}
+  }
+  show(4,p==='granted',msg);
+ }catch(e){show(4,false,err(e))}
+};
+
+// 5 bounce
+$('b5').onclick=function(){localStorage.setItem('bounceMark','저장값-'+Date.now());localStorage.setItem('bounceStandalone',String(standalone));location.href='bounce.html'};
+(function(){
+ var q=new URLSearchParams(location.search);
+ if(q.get('back')){
+  var m=localStorage.getItem('bounceMark'),was=localStorage.getItem('bounceStandalone');
+  show(5,standalone===(was==='true')&&!!m,'돌아옴. 독립 실행 유지: '+(standalone===(was==='true')?'예':'아니오(출발 '+was+' → 지금 '+standalone+')')+' / localStorage 값: '+(m?'남아 있음':'없음'));
+ }
+})();
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(e){envText+='\nSW 등록 오류: '+err(e);$('env').textContent=envText});
+
+$('copy').onclick=async function(){
+ var t='[환경]\n'+envText+'\n\n';
+ var names=['','1 마이크','2 말 인식','3 사진','4 알림','5 왕복'];
+ for(var i=1;i<=5;i++)t+='['+names[i]+'] '+(R[i]||'아직 안 함')+'\n';
+ try{await navigator.clipboard.writeText(t);$('cm').textContent='복사했습니다.'}
+ catch(e){$('cm').textContent='복사 실패: '+err(e);var ta=document.createElement('textarea');ta.value=t;ta.style.width='100%';ta.style.height='200px';document.body.appendChild(ta);ta.select();}
+};
+</script>
+</body>
+</html>
