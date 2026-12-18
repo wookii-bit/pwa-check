@@ -46,6 +46,10 @@ pre{white-space:pre-wrap;font-size:15px;background:#f7f7f7;padding:8px;border-ra
 <div class="small">다른 주소로 갔다가 이 앱으로 돌아오는지만 잽니다. 진짜 구글 로그인 시험은 다음 단계입니다.</div>
 <button id="b5">왕복 시작</button><div class="res wait" id="r5">아직 안 함</div></section>
 
+<section><h2>6. 다른 방식 녹음 4초 (소리 크기 재기)</h2>
+<div class="small">1번이 안 될 때의 대안입니다. 누르고 4초 동안 아무 말이나 해 주세요.</div>
+<button id="b6">다른 방식 녹음 시작 (4초)</button><audio id="a6" controls style="width:100%"></audio><div class="res wait" id="r6">아직 안 함</div></section>
+
 <button id="copy">결과 복사</button>
 <div class="small" id="cm"></div>
 
@@ -66,11 +70,11 @@ $('b1').onclick=async function(){
   var types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/aac'];
   var sup=typeof MediaRecorder==='undefined'?[]:types.filter(function(t){return MediaRecorder.isTypeSupported(t)});
   var mt=sup[0];var mr=new MediaRecorder(s,mt?{mimeType:mt}:{});var ch=[];
-  mr.ondataavailable=function(e){if(e.data.size)ch.push(e.data)};
+  var nch=0;mr.ondataavailable=function(e){nch++;if(e.data.size)ch.push(e.data)};
   mr.onstop=function(){s.getTracks().forEach(function(t){t.stop()});
    var b=new Blob(ch,{type:mr.mimeType});var a=$('a1');a.src=URL.createObjectURL(b);a.play().catch(function(){});
-   show(1,b.size>0,'녹음 '+Math.round(b.size/1024)+'KB, 형식 '+mr.mimeType+' (지원 목록: '+(sup.join(', ')||'없음')+') 재생 버튼으로 들어 보세요');};
-  mr.start();$('r1').className='res wait';$('r1').textContent='녹음 중… 5초';
+   show(1,b.size>0,'녹음 '+Math.round(b.size/1024)+'KB, 조각 '+ch.length+'/'+nch+', 형식 '+mr.mimeType+' (지원 목록: '+(sup.join(', ')||'없음')+') 재생 버튼으로 들어 보세요');};
+  mr.start(1000);$('r1').className='res wait';$('r1').textContent='녹음 중… 5초';
   setTimeout(function(){mr.stop()},5000);
  }catch(e){show(1,false,err(e))}
 };
@@ -132,10 +136,36 @@ $('b5').onclick=function(){localStorage.setItem('bounceMark','저장값-'+Date.n
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(e){envText+='\nSW 등록 오류: '+err(e);$('env').textContent=envText});
 
+// 6 web audio wav
+$('b6').onclick=async function(){
+ try{
+  var s=await navigator.mediaDevices.getUserMedia({audio:true});
+  var AC=window.AudioContext||window.webkitAudioContext;var ac=new AC();await ac.resume();
+  var src=ac.createMediaStreamSource(s);var sp=ac.createScriptProcessor(4096,1,1);var bufs=[];var peak=0;
+  sp.onaudioprocess=function(e){var d=e.inputBuffer.getChannelData(0);bufs.push(new Float32Array(d));for(var i=0;i<d.length;i++){var v=Math.abs(d[i]);if(v>peak)peak=v}};
+  var g=ac.createGain();g.gain.value=0;src.connect(sp);sp.connect(g);g.connect(ac.destination);
+  $('r6').className='res wait';$('r6').textContent='녹음 중… 4초, 말씀하세요';
+  setTimeout(function(){
+   try{
+    sp.disconnect();src.disconnect();s.getTracks().forEach(function(t){t.stop()});
+    var n=0;bufs.forEach(function(b){n+=b.length});
+    var rate=ac.sampleRate;var buf=new ArrayBuffer(44+n*2);var dv=new DataView(buf);
+    function ws(o,str){for(var i=0;i<str.length;i++)dv.setUint8(o+i,str.charCodeAt(i))}
+    ws(0,'RIFF');dv.setUint32(4,36+n*2,true);ws(8,'WAVE');ws(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
+    dv.setUint32(24,rate,true);dv.setUint32(28,rate*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);ws(36,'data');dv.setUint32(40,n*2,true);
+    var o=44;bufs.forEach(function(b){for(var i=0;i<b.length;i++){var v=Math.max(-1,Math.min(1,b[i]));dv.setInt16(o,v*32767,true);o+=2}});
+    var blob=new Blob([buf],{type:'audio/wav'});$('a6').src=URL.createObjectURL(blob);
+    show(6,n>0&&peak>0.01,'샘플 '+n+'개('+rate+'Hz), 최대 소리 크기 '+peak.toFixed(3)+', 파일 '+Math.round(blob.size/1024)+'KB. 재생 버튼으로 들어 보세요');
+    ac.close();
+   }catch(e){show(6,false,err(e))}
+  },4000);
+ }catch(e){show(6,false,err(e))}
+};
+
 $('copy').onclick=async function(){
  var t='[환경]\n'+envText+'\n\n';
- var names=['','1 마이크','2 말 인식','3 사진','4 알림','5 왕복'];
- for(var i=1;i<=5;i++)t+='['+names[i]+'] '+(R[i]||'아직 안 함')+'\n';
+ var names=['','1 마이크','2 말 인식','3 사진','4 알림','5 왕복','6 다른 방식 녹음'];
+ for(var i=1;i<=6;i++)t+='['+names[i]+'] '+(R[i]||'아직 안 함')+'\n';
  try{await navigator.clipboard.writeText(t);$('cm').textContent='복사했습니다.'}
  catch(e){$('cm').textContent='복사 실패: '+err(e);var ta=document.createElement('textarea');ta.value=t;ta.style.width='100%';ta.style.height='200px';document.body.appendChild(ta);ta.select();}
 };
